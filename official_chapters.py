@@ -36,8 +36,12 @@ from urllib.parse import parse_qs, urljoin, urlparse
 
 import httpx
 
-from app.models import Link, Series
 from app.plugins import Action, FieldDef, Plugin, SettingDef
+
+try:
+    from app.plugins.sdk import Link, Series
+except ImportError:  # MangaVibe before Plugin API 22, which had no SDK
+    from app.models import Link, Series
 
 SOURCES = "official_sources"  # every source asked and its number, one per line, to compare
 OLD_FIELD = "official_chapters"  # version 0.1 showed the highest number on a line of its own
