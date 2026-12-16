@@ -31,7 +31,7 @@ import json
 import re
 import unicodedata
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from urllib.parse import parse_qs, urljoin, urlparse
 
 import httpx
@@ -230,7 +230,7 @@ class OfficialChapters(Plugin):
                 except Exception:
                     ctx.log.exception("Official chapters: %s failed", s.folder_name)
                 ctx.db.commit()
-            stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+            stamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
             ctx.save_settings({**ctx.settings, "last_run": f"{stamp}, {found} of {len(ids)} found"})
             ctx.db.commit()
         finally:
@@ -241,7 +241,7 @@ class OfficialChapters(Plugin):
         """Ask every source, save the list on the series, and return the headline
         {chapters, source, url} or None. Websites are asked before anything is written."""
         best, rows = self.find(ctx, series)
-        stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        stamp = datetime.now(UTC).isoformat(timespec="seconds")
         ctx.set_series_data(series, "last", {"best": best, "sources": rows, "checked": stamp})
         ctx.set_field(series, SOURCES, sources_text(rows))
         ctx.set_field(series, OLD_FIELD, None)  # version 0.1's separate headline line
