@@ -42,6 +42,7 @@ MANGA_UP = (
 class FakeWeb:
     def __init__(self):
         self.pages = {}  # url -> (status, text)
+        self.sid = 0  # the test series' id, set by the web fixture
         self.asked = []  # urls requested, in order
         self.ai_answer = None  # what Ollama says
         self.ai_result = None  # which search result the model points to
@@ -90,10 +91,20 @@ def ddg_page(results):
     return "<html><body>" + "".join(blocks) + "</body></html>"
 
 
+def plugin():
+    """The plugin as MangaVibe loaded it."""
+    from app.plugins import manager
+
+    p = manager.get(PID)
+    assert p is not None
+    return p
+
+
 def import_plugin():
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("oc_under_test", PLUGIN)
+    assert spec is not None and spec.loader is not None
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
@@ -124,7 +135,7 @@ def fields(client, sid):
 
 def field(client, sid):
     """The Official sources list, one line per source."""
-    return fields(client, sid).get("official_sources")
+    return fields(client, sid).get("official_sources") or ""
 
 
 def check(client, sid):
@@ -135,7 +146,7 @@ def check(client, sid):
 def web(client):
     from app.db import SessionLocal
     from app.metadata import http
-    from app.plugins import Context, manager
+    from app.plugins import Context
 
     dest = TMP / "data" / "plugins" / PLUGIN.name
     shutil.copy(PLUGIN, dest)
@@ -143,7 +154,7 @@ def web(client):
     fake = FakeWeb()
     old, http.transport = http.transport, httpx.MockTransport(fake)
     with SessionLocal() as db:
-        Context(manager.get(PID), db).save_settings({})
+        Context(plugin(), db).save_settings({})
         db.commit()
     fake.sid = series_id(client, "Series B")
     yield fake
@@ -187,10 +198,10 @@ def test_site_order():
 def test_every_japanese_site_and_mangaupdates(client, web):
     from app.db import SessionLocal
     from app.models import Series
-    from app.plugins import Context, manager
+    from app.plugins import Context
 
     with SessionLocal() as db:  # version 0.1's separate line, which a check removes
-        Context(manager.get(PID), db).set_field(db.get(Series, web.sid), "official_chapters", "47 (Omoi)")
+        Context(plugin(), db).set_field(db.get_one(Series, web.sid), "official_chapters", "47 (Omoi)")
         db.commit()
     web.pages["https://shonenjumpplus.com/episode/1"] = (200, JUMP_PAGE)
     web.pages["https://shonenjumpplus.com/rss/series/123"] = (200, JUMP_RSS)
@@ -260,10 +271,10 @@ def test_english_site_last(client, web):
 
 def test_ai_reads_other_pages(client, web):
     from app.db import SessionLocal
-    from app.plugins import Context, manager
+    from app.plugins import Context
 
     with SessionLocal() as db:
-        Context(manager.get(PID), db).save_settings({"ollama_url": "pc:11434"})
+        Context(plugin(), db).save_settings({"ollama_url": "pc:11434"})
         db.commit()
     # no chapter labels the plugin knows ("12" alone), so the model reads it
     web.pages["https://comic-walker.com/detail/1"] = (200, "<p>最新: 12</p><p>番外編</p>")
@@ -280,10 +291,10 @@ def test_ai_reads_other_pages(client, web):
 
 def test_chapter_labels_on_the_page_before_ai(client, web):
     from app.db import SessionLocal
-    from app.plugins import Context, manager
+    from app.plugins import Context
 
     with SessionLocal() as db:
-        Context(manager.get(PID), db).save_settings({"ollama_url": "pc:11434"})
+        Context(plugin(), db).save_settings({"ollama_url": "pc:11434"})
         db.commit()
     web.pages["https://www.omoi.com/series/real-girl"] = (
         200,
@@ -311,10 +322,10 @@ def test_without_ollama_other_pages_are_skipped(client, web):
 
 def settings(**values):
     from app.db import SessionLocal
-    from app.plugins import Context, manager
+    from app.plugins import Context
 
     with SessionLocal() as db:
-        Context(manager.get(PID), db).save_settings(values)
+        Context(plugin(), db).save_settings(values)
         db.commit()
 
 
