@@ -26,6 +26,7 @@ result the model names.
 
 Only normal requests are made, with MangaVibe's own user agent. A site that refuses them is skipped.
 """
+
 import html
 import json
 import re
@@ -47,42 +48,98 @@ SOURCES = "official_sources"  # every source asked and its number, one per line,
 OLD_FIELD = "official_chapters"  # version 0.1 showed the highest number on a line of its own
 MU_API = "https://api.mangaupdates.com/v1/series/"
 WEB_SEARCH = "https://html.duckduckgo.com/html/"
-PAGE_TEXT = 15000   # characters of a page's text the model gets
+PAGE_TEXT = 15000  # characters of a page's text the model gets
 RESULT_TEXT = 1000  # characters of each search result the model gets (DuckDuckGo's snippets are shorter)
 MAX_RESULTS = 15
 MAX_WEB_SOURCES = 10  # sites from a web search listed under Official sources, to compare
 MAL_CHAPTERS_RE = re.compile(r'<span class="dark_text">Chapters:</span>\s*(\d+)')
-AI_WAIT = 180       # seconds to wait for the model's answer
+AI_WAIT = 180  # seconds to wait for the model's answer
 
 # Original-language sites that aren't on a .jp domain.
 ORIGINAL_HOSTS = {
-    "comic.pixiv.net", "comic-days.com", "comic-walker.com", "comic-fuz.com",
-    "magcomi.com", "comic-action.com", "kuragebunch.com", "comic-zenon.com", "comic-gardo.com",
-    "comic-trail.com", "comic-earthstar.com", "comic-growl.com", "comicborder.com", "comic-ogyaaa.com",
-    "shonenjumpplus.com", "pocket.shonenmagazine.com", "manga-park.com", "beltoon.jp",
-    "ganganonline.com", "magazine.jp.square-enix.com", "pixiv.net", "sunday-webry.com", "mangaone.com",
-    "series.naver.com", "comic.naver.com", "page.kakao.com", "webtoon.kakao.com",
-    "manga.bilibili.com", "ac.qq.com",
+    "comic.pixiv.net",
+    "comic-days.com",
+    "comic-walker.com",
+    "comic-fuz.com",
+    "magcomi.com",
+    "comic-action.com",
+    "kuragebunch.com",
+    "comic-zenon.com",
+    "comic-gardo.com",
+    "comic-trail.com",
+    "comic-earthstar.com",
+    "comic-growl.com",
+    "comicborder.com",
+    "comic-ogyaaa.com",
+    "shonenjumpplus.com",
+    "pocket.shonenmagazine.com",
+    "manga-park.com",
+    "beltoon.jp",
+    "ganganonline.com",
+    "magazine.jp.square-enix.com",
+    "pixiv.net",
+    "sunday-webry.com",
+    "mangaone.com",
+    "series.naver.com",
+    "comic.naver.com",
+    "page.kakao.com",
+    "webtoon.kakao.com",
+    "manga.bilibili.com",
+    "ac.qq.com",
 }
 # English sites. Checked before the .jp rule: MANGA Plus and Manga Mee are on .co.jp.
 ENGLISH_HOSTS = {
-    "mangaplus.shueisha.co.jp", "mangamillion.shueisha.co.jp", "global.manga-up.com",
-    "kmanga.kodansha.com", "viz.com", "shonenjump.com", "comikey.com", "comics.inkr.com",
-    "mangaplaza.com", "coolmic.me", "manta.net", "webtoons.com", "tappytoon.com", "tapas.io",
-    "azuki.co", "global.bookwalker.jp", "bookwalker.com", "omoi.com",
+    "mangaplus.shueisha.co.jp",
+    "mangamillion.shueisha.co.jp",
+    "global.manga-up.com",
+    "kmanga.kodansha.com",
+    "viz.com",
+    "shonenjump.com",
+    "comikey.com",
+    "comics.inkr.com",
+    "mangaplaza.com",
+    "coolmic.me",
+    "manta.net",
+    "webtoons.com",
+    "tappytoon.com",
+    "tapas.io",
+    "azuki.co",
+    "global.bookwalker.jp",
+    "bookwalker.com",
+    "omoi.com",
 }
 # Shops and publisher pages that list volumes, not chapters: not worth a request.
 SKIP_HOSTS = {
-    "yenpress.com", "kodansha.us", "sevenseasentertainment.com", "tokyopop.com", "darkhorse.com",
-    "kadokawa.co.jp", "shogakukan-comic.jp", "shueisha.co.jp", "kc.kodansha.co.jp",
-    "kodansha.co.jp", "anilist.co", "myanimelist.net", "mangaupdates.com", "twitter.com", "x.com",
+    "yenpress.com",
+    "kodansha.us",
+    "sevenseasentertainment.com",
+    "tokyopop.com",
+    "darkhorse.com",
+    "kadokawa.co.jp",
+    "shogakukan-comic.jp",
+    "shueisha.co.jp",
+    "kc.kodansha.co.jp",
+    "kodansha.co.jp",
+    "anilist.co",
+    "myanimelist.net",
+    "mangaupdates.com",
+    "twitter.com",
+    "x.com",
 }
 # Japanese e-book stores that cut each volume into small paid parts and number those: "全172話" on
 # Mecha Comic is SIX HALF's 11 volumes, not its chapters; Piccoma's "39話" for あした死ぬには、 is
 # about 23 chapters. Skipped as links and in search results. Subdomains count too (sp.handycomic.jp).
 STORE_HOSTS = {
-    "piccoma.com", "mechacomic.jp", "cmoa.jp", "booklive.jp", "ebookjapan.yahoo.co.jp", "renta.papy.co.jp",
-    "manga.line.me", "handycomic.jp", "k-manga.jp", "book.dmm.com",
+    "piccoma.com",
+    "mechacomic.jp",
+    "cmoa.jp",
+    "booklive.jp",
+    "ebookjapan.yahoo.co.jp",
+    "renta.papy.co.jp",
+    "manga.line.me",
+    "handycomic.jp",
+    "k-manga.jp",
+    "book.dmm.com",
 }
 
 # "第12話", "12話", "Chapter 12", "Ch. 12.5", "Episode 12", "Ep 12", "#12", and ranges:
@@ -90,7 +147,8 @@ STORE_HOSTS = {
 _TO = r"(?:\.\d+)?(?:\s*[-–~〜]\s*(\d+))?"
 CHAPTER_RE = re.compile(
     rf"第\s*(\d+){_TO}\s*[話回]|(\d+){_TO}\s*話|\b(?:chapters?|chs?|episodes?|eps?)\.?\s*:?\s*\(?\s*(\d+){_TO}|#\s*(\d+)",
-    re.I)
+    re.I,
+)
 MU_CHAPTERS_RE = re.compile(r"(\d+)\s*(?:chapters?|chs?\b|話)", re.I)
 
 
@@ -158,7 +216,9 @@ class OfficialChapters(Plugin):
     id = "official-chapters"
     name = "Official chapters"
     version = "0.6.0"
-    description = "Finds the newest chapter on the series' official sites (Japanese first) and shows it next to AniList's count."
+    description = (
+        "Finds the newest chapter on the series' official sites (Japanese first) and shows it next to AniList's count."
+    )
     repo = "ivokolarov0/manga-vibe-ext-official-chapters"
     permissions = [
         "Connects to the official sites in each series' links",
@@ -171,15 +231,22 @@ class OfficialChapters(Plugin):
     actions = [Action("check", "Check official chapters")]
     global_actions = [Action("check_all", "Check all series")]
     settings_fields = [
-        SettingDef("ollama_url", "Ollama server (optional)",
-                   help="e.g. http://192.168.1.20:11434. Reads sites the plugin has no parser for. Leave empty to skip them."),
+        SettingDef(
+            "ollama_url",
+            "Ollama server (optional)",
+            help="e.g. http://192.168.1.20:11434. Reads sites the plugin has no parser for. Leave empty to skip them.",
+        ),
         SettingDef("model", "Model", default="gemma4", help="Any text model works, e.g. gemma4 or qwen3"),
-        SettingDef("web_search", "Web search", default="auto",
-                   options=[("auto", "Unless an official site has a number"), ("always", "Always"), ("off", "Off")],
-                   help="Search DuckDuckGo for the series, also when only MangaUpdates or English sites have a "
-                        "number (MangaUpdates can be wrong). Every site it finds is listed, and the number most "
-                        "of them and MangaUpdates agree on is named. Official sites' results are read "
-                        "directly; other results need the Ollama server above."),
+        SettingDef(
+            "web_search",
+            "Web search",
+            default="auto",
+            options=[("auto", "Unless an official site has a number"), ("always", "Always"), ("off", "Off")],
+            help="Search DuckDuckGo for the series, also when only MangaUpdates or English sites have a "
+            "number (MangaUpdates can be wrong). Every site it finds is listed, and the number most "
+            "of them and MangaUpdates agree on is named. Official sites' results are read "
+            "directly; other results need the Ollama server above.",
+        ),
     ]
 
     def __init__(self):
@@ -192,8 +259,9 @@ class OfficialChapters(Plugin):
         if result is None:
             return "No official chapter count found in this series' links"
         others = len(ctx.get_series_data(series, "last")["sources"]) - 1
-        return (f"Official: chapter {result['chapters']} ({result['source']})"
-                + (f", {others} more source{'s' if others > 1 else ''} under Details" if others > 0 else ""))
+        return f"Official: chapter {result['chapters']} ({result['source']})" + (
+            f", {others} more source{'s' if others > 1 else ''} under Details" if others > 0 else ""
+        )
 
     def run_global_action(self, ctx, key):
         if key != "check_all":
@@ -263,8 +331,11 @@ class OfficialChapters(Plugin):
         title = series.title_english or series.title_romaji or series.folder_name
 
         def ask(link):
-            return {"source": link.site or _host(link.url), "url": link.url,
-                    "chapters": self.from_page(ctx, link.url, title)}
+            return {
+                "source": link.site or _host(link.url),
+                "url": link.url,
+                "chapters": self.from_page(ctx, link.url, title),
+            }
 
         original = [ask(link) for link in by_tier[0]]
         rows = list(original)
@@ -276,8 +347,10 @@ class OfficialChapters(Plugin):
         mode = web_mode(ctx)
         web = []
         if mode == "always" or (mode == "auto" and not any(r["chapters"] for r in original)):
-            web = [{"source": f"{_host(url)} (web search)", "url": url, "chapters": n}
-                   for n, url in self.from_web_search(ctx, series)]
+            web = [
+                {"source": f"{_host(url)} (web search)", "url": url, "chapters": n}
+                for n, url in self.from_web_search(ctx, series)
+            ]
             rows += web or [{"source": "Web search", "url": None, "chapters": None}]
         if any(r["chapters"] for r in original):
             # the highest official site (one can lag behind the others), or the web's agreed number
@@ -353,10 +426,10 @@ class OfficialChapters(Plugin):
             return None
         text = text[:PAGE_TEXT]
         prompt = (
-            f"This is the text of an official page for the manga \"{title}\".\n"
+            f'This is the text of an official page for the manga "{title}".\n'
             "What is the number of the newest regular chapter (episode) that has been released?\n"
             "Chapters you must pay for, or buy a volume to unlock, count too. A range like "
-            "\"Chapters 44-47\" means the chapters go up to 47.\n"
+            '"Chapters 44-47" means the chapters go up to 47.\n'
             "Ignore extras, specials, bonus or side stories, previews, announcements, and volume numbers. "
             "If the page doesn't show chapter numbers, answer null.\n"
             'Answer only with JSON: {"last_chapter": <number or null>}\n\n'
@@ -417,8 +490,9 @@ class OfficialChapters(Plugin):
         if not raw:
             return []
         page_title = re.search(r"<title>(.*?)</title>", raw, re.S)
-        if not page_title or not any(plain(t) and plain(t) in plain(html.unescape(page_title.group(1)))
-                                     for t in titles):
+        if not page_title or not any(
+            plain(t) and plain(t) in plain(html.unescape(page_title.group(1))) for t in titles
+        ):
             ctx.log.info("Official chapters: %s is about another series", r["url"])
             return []
         m = MAL_CHAPTERS_RE.search(raw)
@@ -429,13 +503,15 @@ class OfficialChapters(Plugin):
         manga's chapter count. Each number must be a chapter label (第250話, Chapter 250) in the result
         the model names: a bare number could be an anime season or a date. If the model names a wrong
         result (it once gave the chapter as the result's number), another result with that label counts."""
+
         def labels(r):  # chapter labels in what the model gets of a result
             seen = f"{r['title']} {r['content'][:RESULT_TEXT]}"
             # a store's "配信話数 全172話" (parts on sale) isn't a chapter label
             return chapter_numbers([re.sub(r"配信話数\s*全?\s*\d+\s*話", " ", seen)])
 
-        listing = "\n\n".join(f"RESULT {i}: {r['title']}\nURL: {r['url']}\n{r['content'][:RESULT_TEXT]}"
-                              for i, r in enumerate(results, 1))
+        listing = "\n\n".join(
+            f"RESULT {i}: {r['title']}\nURL: {r['url']}\n{r['content'][:RESULT_TEXT]}" for i, r in enumerate(results, 1)
+        )
         names = " / ".join(f'"{t}"' for t in titles)
         prompt = (
             f"These are web search results about the manga (Japanese comic) {names}.\n"
@@ -450,13 +526,15 @@ class OfficialChapters(Plugin):
             "List every result that shows it, each with its own number; leave out the others. If no "
             "result shows it, answer with an empty list. Do not guess.\n"
             "Answer only with JSON: "
-            '{"sources": [{"result_number": <which RESULT, from 1 to ' + str(len(results)) + ' (the number '
+            '{"sources": [{"result_number": <which RESULT, from 1 to ' + str(len(results)) + " (the number "
             'after the word RESULT, not the chapter number)>, "last_chapter": <the chapter number>}, ...]}\n\n'
             + listing
         )
-        item = {"type": "object", "properties": {"result_number": {"type": "integer"},
-                                                 "last_chapter": {"type": "integer"}},
-                "required": ["result_number", "last_chapter"]}
+        item = {
+            "type": "object",
+            "properties": {"result_number": {"type": "integer"}, "last_chapter": {"type": "integer"}},
+            "required": ["result_number", "last_chapter"],
+        }
         answer = self._ask_model(ctx, prompt, {"sources": {"type": "array", "items": item}})
         sources = answer.get("sources") if answer else None
         found = []
@@ -469,8 +547,7 @@ class OfficialChapters(Plugin):
             if r:
                 found.append((n, r["url"]))
             else:
-                ctx.log.info("Official chapters: the model said %s for %s, but no search result shows it",
-                             n, titles[0])
+                ctx.log.info("Official chapters: the model said %s for %s, but no search result shows it", n, titles[0])
         return found
 
     @staticmethod
@@ -496,10 +573,14 @@ class OfficialChapters(Plugin):
         if not re.match(r"^https?://", base):
             base = "http://" + base
         base = re.sub(r"/v1$", "", base)
-        body = {"model": ctx.setting("model") or "gemma4", "stream": False, "think": False,
-                "messages": [{"role": "user", "content": prompt}],
-                "format": {"type": "object", "properties": properties, "required": list(properties)},
-                "options": {"temperature": 0}}
+        body = {
+            "model": ctx.setting("model") or "gemma4",
+            "stream": False,
+            "think": False,
+            "messages": [{"role": "user", "content": prompt}],
+            "format": {"type": "object", "properties": properties, "required": list(properties)},
+            "options": {"temperature": 0},
+        }
         try:
             with httpx.Client(timeout=httpx.Timeout(AI_WAIT, connect=15), transport=ctx.http.transport) as c:
                 r = c.post(base + "/api/chat", json=body)
@@ -529,13 +610,14 @@ def vote(rows):
     first = next(r for r in rows if r["chapters"] == n)
     if len(rows) == 1:
         return first
-    agree = (f"{counts[n]} of {len(rows)} sources agree" if counts[n] > 1
-             else f"{len(rows)} sources disagree, the highest")
+    agree = (
+        f"{counts[n]} of {len(rows)} sources agree" if counts[n] > 1 else f"{len(rows)} sources disagree, the highest"
+    )
     return {"source": agree, "url": first["url"], "chapters": n}
 
 
 def web_mode(ctx):
-    """"auto", "always" or "off". Version 0.3.0 saved "on" (only when nothing had a number): now "auto"."""
+    """ "auto", "always" or "off". Version 0.3.0 saved "on" (only when nothing had a number): now "auto"."""
     mode = ctx.setting("web_search")
     return mode if mode in ("always", "off") else "auto"
 
@@ -554,8 +636,9 @@ def search_results(raw):
         if not url.startswith("http") or _host(url).endswith("duckduckgo.com"):
             continue
         snippet = re.search(r'class="result__snippet"[^>]*>(.*?)</(?:a|div)>', block, re.S)
-        out.append({"title": page_text(link.group(2)), "url": url,
-                    "content": page_text(snippet.group(1)) if snippet else ""})
+        out.append(
+            {"title": page_text(link.group(2)), "url": url, "content": page_text(snippet.group(1)) if snippet else ""}
+        )
     return out
 
 
