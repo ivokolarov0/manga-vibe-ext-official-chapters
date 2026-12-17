@@ -32,12 +32,13 @@ import json
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Iterable, Sequence
 from datetime import datetime, UTC
 from urllib.parse import parse_qs, urljoin, urlparse
 
 import httpx
 
-from app.plugins import Action, FieldDef, Plugin, SettingDef
+from app.plugins import Action, Context, FieldDef, Plugin, SettingDef
 
 try:
     from app.plugins.sdk import Link, Series
@@ -152,17 +153,17 @@ CHAPTER_RE = re.compile(
 MU_CHAPTERS_RE = re.compile(r"(\d+)\s*(?:chapters?|chs?\b|話)", re.I)
 
 
-def _host(url):
+def _host(url: str) -> str:
     host = (urlparse(url).hostname or "").lower()
     return host[4:] if host.startswith("www.") else host
 
 
-def is_store(url):
+def is_store(url: str) -> bool:
     host = _host(url)
     return any(host == h or host.endswith("." + h) for h in STORE_HOSTS)
 
 
-def tier(url):
+def tier(url: str) -> int | None:
     """0 original language, 2 English, None not used. (MangaUpdates is tier 1.)"""
     host = _host(url)
     if not host or host in SKIP_HOSTS or is_store(url):
@@ -174,7 +175,7 @@ def tier(url):
     return None
 
 
-def chapter_numbers(texts):
+def chapter_numbers(texts: Iterable[str]) -> list[int]:
     """Every regular chapter number in the texts (decimals like 44.5 count as 44)."""
     out = []
     for text in texts:
@@ -188,24 +189,24 @@ def chapter_numbers(texts):
     return out
 
 
-def newest(texts):
+def newest(texts: Iterable[str]) -> int | None:
     nums = [n for n in chapter_numbers(texts) if 0 < n < 10000]
     return max(nums) if nums else None
 
 
-def mu_chapters(status_text):
+def mu_chapters(status_text: str | None) -> int | None:
     """'120 Chapters (Ongoing)' -> 120. MangaUpdates' status is about the original edition."""
     nums = [int(n) for n in MU_CHAPTERS_RE.findall(unicodedata.normalize("NFKC", status_text or ""))]
     return max(nums) if nums else None
 
 
-def sources_text(rows):
+def sources_text(rows: list[dict]) -> str | None:
     """One line per source, the highest number first: "Omoi: 47", "MangaUpdates: no chapter number found"."""
     rows = sorted(rows, key=lambda r: -(r["chapters"] or 0))  # stable: equal numbers keep their order
     return "\n".join(f"{r['source']}: {r['chapters'] or 'no chapter number found'}" for r in rows) or None
 
 
-def page_text(raw):
+def page_text(raw: str) -> str:
     """A page's visible text, short enough for a model."""
     raw = re.sub(r"(?is)<(script|style|noscript|svg)\b.*?</\1>", " ", raw)
     raw = re.sub(r"(?s)<[^>]+>", " ", raw)
@@ -249,12 +250,12 @@ class OfficialChapters(Plugin):
         ),
     ]
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
-        self.progress = None  # "Checking 12/300" while Check all runs
+        self.progress: str | None = None  # "Checking 12/300" while Check all runs
 
     # ------------------------------------------------------------------ buttons
-    def run_action(self, ctx, key, series):
+    def run_action(self, ctx: Context, key: str, series: Series, /) -> str:
         result = self.check(ctx, series)
         if result is None:
             return "No official chapter count found in this series' links"
@@ -263,7 +264,7 @@ class OfficialChapters(Plugin):
             f", {others} more source{'s' if others > 1 else ''} under Details" if others > 0 else ""
         )
 
-    def run_global_action(self, ctx, key):
+    def run_global_action(self, ctx: Context, key: str, /) -> str:
         if key != "check_all":
             return "Unknown action"
         if self.progress:
@@ -272,7 +273,7 @@ class OfficialChapters(Plugin):
         ctx.run_in_thread(self._check_all)  # its own thread: hours of work mustn't hold up other plugins
         return "Checking every series in the background. Progress shows here."
 
-    def status(self, ctx):
+    def status(self, ctx: Context, /) -> str:
         if self.progress:
             return self.progress
         last = ctx.settings.get("last_run")
@@ -284,7 +285,7 @@ class OfficialChapters(Plugin):
             ai += ", and searches the web when no official site has a number"
         return f"Last check of all series: {last}. Reads pages {ai}." if last else f"Reads pages {ai}."
 
-    def _check_all(self, ctx):
+    def _check_all(self, ctx: Context) -> None:
         try:
             ids = [sid for (sid,) in ctx.db.query(Series.id).filter(Series.missing_since.is_(None))]
             found = 0
@@ -293,6 +294,8 @@ class OfficialChapters(Plugin):
                     return
                 self.progress = f"Checking {i}/{len(ids)} · found {found}"
                 s = ctx.db.get(Series, sid)
+                if s is None:
+                    continue  # deleted while Check all runs
                 try:
                     found += self.check(ctx, s) is not None
                 except Exception:
@@ -305,7 +308,7 @@ class OfficialChapters(Plugin):
             self.progress = None
 
     # ------------------------------------------------------------------ the check
-    def check(self, ctx, series):
+    def check(self, ctx: Context, series: Series) -> dict | None:
         """Ask every source, save the list on the series, and return the headline
         {chapters, source, url} or None. Websites are asked before anything is written."""
         best, rows = self.find(ctx, series)
@@ -315,7 +318,7 @@ class OfficialChapters(Plugin):
         ctx.set_field(series, OLD_FIELD, None)  # version 0.1's separate headline line
         return best
 
-    def find(self, ctx, series):
+    def find(self, ctx: Context, series: Series) -> tuple[dict | None, list[dict]]:
         """(headline, every source asked). Every original-language site and MangaUpdates are always
         asked, so they can be compared. The web search runs when no original-language site has a
         number (or always, or never: the Web search setting); each site it finds is listed. English
@@ -330,7 +333,7 @@ class OfficialChapters(Plugin):
                 by_tier[t].append(link)
         title = series.title_english or series.title_romaji or series.folder_name
 
-        def ask(link):
+        def ask(link: Link) -> dict:
             return {
                 "source": link.site or _host(link.url),
                 "url": link.url,
@@ -366,14 +369,14 @@ class OfficialChapters(Plugin):
 
     # ------------------------------------------------------------------ sources
     @staticmethod
-    def _get(ctx, url):
+    def _get(ctx: Context, url: str) -> str | None:
         try:
             return ctx.http.request("GET", url, retries=1).text
         except ctx.http.ProviderError as e:
             ctx.log.info("Official chapters: %s skipped (%s)", url, e)
             return None
 
-    def from_page(self, ctx, url, title):
+    def from_page(self, ctx: Context, url: str, title: str) -> int | None:
         raw = self._get(ctx, url)
         if not raw:
             return None
@@ -384,7 +387,7 @@ class OfficialChapters(Plugin):
         # chapter labels in the page's own text ("第12話", "Chapters 44-47") beat a model's reading
         return newest([text]) or self.from_ai(ctx, title, text)
 
-    def from_rss(self, ctx, url, raw):
+    def from_rss(self, ctx: Context, url: str, raw: str) -> int | None:
         """GigaViewer sites (Shonen Jump+, Comic Days...) link a feed of the series' chapters."""
         m = re.search(r"""["'](https?://[^"']+/rss/series/\d+|/rss/series/\d+)["']""", raw)
         if not m:
@@ -395,7 +398,7 @@ class OfficialChapters(Plugin):
         return newest(html.unescape(t) for t in re.findall(r"<title>(.*?)</title>", feed, re.S))
 
     @staticmethod
-    def from_next_data(raw):
+    def from_next_data(raw: str) -> int | None:
         """Manga UP! (and other Next.js sites) put the chapter list in the page's __NEXT_DATA__."""
         m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', raw, re.S)
         if not m:
@@ -409,7 +412,7 @@ class OfficialChapters(Plugin):
             return None
         return newest(str(c.get("mainName") or c.get("name") or "") for c in chapters if isinstance(c, dict))
 
-    def from_mangaupdates(self, ctx, series):
+    def from_mangaupdates(self, ctx: Context, series: Series) -> int | None:
         mu = series.mangaupdates_id
         if not mu:
             return None
@@ -421,7 +424,7 @@ class OfficialChapters(Plugin):
             return None
         return mu_chapters(data.get("status"))
 
-    def from_ai(self, ctx, title, text):
+    def from_ai(self, ctx: Context, title: str, text: str) -> int | None:
         if not text:
             return None
         text = text[:PAGE_TEXT]
@@ -445,7 +448,7 @@ class OfficialChapters(Plugin):
         return n
 
     # ------------------------------------------------------------------ web search
-    def from_web_search(self, ctx, series):
+    def from_web_search(self, ctx: Context, series: Series) -> list[tuple[int, str]]:
         """[(chapter, URL)], one per site, from a DuckDuckGo search: [] if nothing reliable was found.
         The model reads every result, and each number must be a chapter label in its own result.
         Official sites' result titles that name the series are read too ("[第250話]ダンダダン | 少年ジャンプ＋")."""
@@ -482,12 +485,12 @@ class OfficialChapters(Plugin):
                 by_site[_host(url)] = (n, url)
         return sorted(by_site.values(), reverse=True)[:MAX_WEB_SOURCES]
 
-    def _from_mal(self, ctx, titles, results):
+    def _from_mal(self, ctx: Context, titles: list[str], results: list[dict]) -> list[tuple[int, str]]:
         """[(chapters, URL)] from the first MyAnimeList manga page in the results: its "Chapters: 21"
         (an ongoing series says "Unknown": nothing). The page's title must name the series."""
         r = next((r for r in results if re.match(r"https?://(www\.)?myanimelist\.net/manga/\d+", r["url"])), None)
         raw = self._get(ctx, r["url"]) if r else None
-        if not raw:
+        if r is None or not raw:
             return []
         page_title = re.search(r"<title>(.*?)</title>", raw, re.S)
         if not page_title or not any(
@@ -498,13 +501,13 @@ class OfficialChapters(Plugin):
         m = MAL_CHAPTERS_RE.search(raw)
         return [(int(m.group(1)), r["url"])] if m and int(m.group(1)) > 0 else []
 
-    def _read_results(self, ctx, titles, results):
+    def _read_results(self, ctx: Context, titles: list[str], results: list[dict]) -> list[tuple[int, str]]:
         """[(chapter, URL)] the model reads from the search results, one per result that shows this
         manga's chapter count. Each number must be a chapter label (第250話, Chapter 250) in the result
         the model names: a bare number could be an anime season or a date. If the model names a wrong
         result (it once gave the chapter as the result's number), another result with that label counts."""
 
-        def labels(r):  # chapter labels in what the model gets of a result
+        def labels(r: dict) -> list[int]:  # chapter labels in what the model gets of a result
             seen = f"{r['title']} {r['content'][:RESULT_TEXT]}"
             # a store's "配信話数 全172話" (parts on sale) isn't a chapter label
             return chapter_numbers([re.sub(r"配信話数\s*全?\s*\d+\s*話", " ", seen)])
@@ -551,7 +554,7 @@ class OfficialChapters(Plugin):
         return found
 
     @staticmethod
-    def _search(ctx, query):
+    def _search(ctx: Context, query: str) -> list[dict]:
         """DuckDuckGo's results: [{title, url, content}], or [] if it failed or refused."""
         try:
             raw = ctx.http.request("GET", WEB_SEARCH, retries=1, params={"q": query}).text
@@ -565,7 +568,7 @@ class OfficialChapters(Plugin):
 
     # ------------------------------------------------------------------ the model
     @staticmethod
-    def _ask_model(ctx, prompt, properties):
+    def _ask_model(ctx: Context, prompt: str, properties: dict) -> dict | None:
         """The model's JSON answer (a dict), or None if no Ollama server is set or it failed."""
         base = str(ctx.setting("ollama_url") or "").strip().rstrip("/")
         if not base:
@@ -595,12 +598,12 @@ class OfficialChapters(Plugin):
         return answer if isinstance(answer, dict) else None
 
 
-def plain(text):
+def plain(text: str) -> str:
     """Letters and digits only, for comparing titles: "Ashita Shinu ni wa," -> "ashitashinuniwa"."""
     return "".join(c for c in unicodedata.normalize("NFKC", text).casefold() if c.isalnum())
 
 
-def vote(rows):
+def vote(rows: Sequence[dict | None]) -> dict | None:
     """The number most of the rows agree on (a tie: the highest), as a headline row; None if none has one."""
     rows = [r for r in rows if r and r["chapters"]]
     if not rows:
@@ -616,13 +619,13 @@ def vote(rows):
     return {"source": agree, "url": first["url"], "chapters": n}
 
 
-def web_mode(ctx):
+def web_mode(ctx: Context) -> str:
     """ "auto", "always" or "off". Version 0.3.0 saved "on" (only when nothing had a number): now "auto"."""
     mode = ctx.setting("web_search")
     return mode if mode in ("always", "off") else "auto"
 
 
-def search_results(raw):
+def search_results(raw: str) -> list[dict]:
     """The results on a DuckDuckGo HTML page, without ads: [{title, url, content}]."""
     out = []
     for block in re.split(r'<div class="result results_links', raw)[1:]:
@@ -642,6 +645,6 @@ def search_results(raw):
     return out
 
 
-def on_page(n, text):
+def on_page(n: int, text: str) -> bool:
     """Is the number n written in the text (full-width digits count)?"""
     return bool(re.search(rf"(?<!\d){n}(?!\d)", unicodedata.normalize("NFKC", text)))
