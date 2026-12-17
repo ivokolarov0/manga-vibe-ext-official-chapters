@@ -177,8 +177,8 @@ def tier(url):
 def chapter_numbers(texts):
     """Every regular chapter number in the texts (decimals like 44.5 count as 44)."""
     out = []
-    for t in texts:
-        t = unicodedata.normalize("NFKC", t)  # full-width digits: ２０１ -> 201
+    for text in texts:
+        t = unicodedata.normalize("NFKC", text)  # full-width digits: ２０１ -> 201
         for m in CHAPTER_RE.finditer(t):
             g = m.groups()
             for start, end in ((g[0], g[1]), (g[2], g[3]), (g[4], g[5]), (g[6], None)):
