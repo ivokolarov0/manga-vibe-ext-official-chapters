@@ -1,0 +1,13 @@
+{
+  "plugin": "official-chapters",
+  "theme": "dark",
+  "shots": [
+    {"image": "shots/series-page.png",
+     "caption": "On a series' page: check how many chapters it really has, from its official sites",
+     "page": "#/series/{series:Starlight Courier}"},
+    {"image": "shots/settings.png",
+     "caption": "Settings: where to look, and Check all series",
+     "page": "#/settings/plugin-official-chapters",
+     "highlight": [".plugin-page p.muted + template + div"]}
+  ]
+}
