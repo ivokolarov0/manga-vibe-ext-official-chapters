@@ -216,7 +216,7 @@ def page_text(raw: str) -> str:
 class OfficialChapters(Plugin):
     id = "official-chapters"
     name = "Official chapters"
-    version = "0.6.0"
+    version = "0.6.1"
     description = (
         "Finds the newest chapter on the series' official sites (Japanese first) and shows it next to AniList's count."
     )
